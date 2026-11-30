@@ -125,6 +125,7 @@ function pe_no_sincronizar_textos( $metas ) {
 	return array_values( array_filter( (array) $metas, function ( $meta ) {
 		return 0 !== strpos( $meta, '_pe_portada_' )
 			&& 0 !== strpos( $meta, '_pe_oferta_' )
+			&& 0 !== strpos( $meta, '_pe_hotel_txt_' )
 			&& ! in_array( $meta, array( '_pe_hotel_incluye', '_pe_hotel_ubicacion', '_pe_hotel_tipo' ), true );
 	} ) );
 }

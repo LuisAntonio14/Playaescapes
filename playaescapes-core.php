@@ -19,7 +19,7 @@ require_once plugin_dir_path( __FILE__ ) . 'includes/ayudas-admin.php';
 require_once plugin_dir_path( __FILE__ ) . 'includes/portadas.php';
 require_once plugin_dir_path( __FILE__ ) . 'includes/hot-escapes.php';
 require_once plugin_dir_path( __FILE__ ) . 'includes/hoteles.php';
-require_once plugin_dir_path( __FILE__ ) . 'includes/roles.php';
+require_once plugin_dir_path( __FILE__ ) . 'includes/hotel-pagina.php';require_once plugin_dir_path( __FILE__ ) . 'includes/roles.php';
 require_once plugin_dir_path( __FILE__ ) . 'includes/textos-ingles.php';
 require_once plugin_dir_path( __FILE__ ) . 'includes/leads.php';
 require_once plugin_dir_path( __FILE__ ) . 'includes/leads-admin.php';

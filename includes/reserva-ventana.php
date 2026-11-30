@@ -121,23 +121,31 @@ function pe_reserva_opciones_hotel() {
 
 // ===== Widget de reserva (barra del diseño de Figma) =====
 // Se coloca desde el tema: pe_widget_reserva().
-function pe_widget_reserva() {
+// $hotel: nombre del hotel en español para dejarlo fijo (página de cada hotel); $nombre: cómo se muestra.
+// Sin $hotel, el cliente elige el hotel en la lista.
+function pe_widget_reserva( $hotel = '', $nombre = '' ) {
 	if ( ! function_exists( 'pe_url_formulario' ) ) {
 		return;
 	}
-	$hoy = current_time( 'Y-m-d' );
+	$hoy   = current_time( 'Y-m-d' );
+	$hotel = (string) $hotel;
 	?>
-	<div class="pe-widget" data-pe-widget>
+	<div class="pe-widget<?php echo '' !== $hotel ? ' pe-widget--hotel' : ''; ?>" data-pe-widget>
 		<div class="pe-widget__caja">
 			<form class="pe-barra pe-reserva-form" method="get" action="<?php echo esc_url( pe_url_formulario() ); ?>"<?php echo pe_reserva_atributos_textos(); // Ya escapado. ?>>
 				<input type="hidden" name="pe_reserva_promo" value="">
 
 				<div class="pe-barra__campo pe-barra__campo--hotel">
-					<label for="pe_w_hotel" class="pe-sr"><?php echo esc_html( pe_t( 'Hotel' ) ); ?></label>
-					<select id="pe_w_hotel" name="pe_reserva_hotel" required data-pe-hotel>
-						<?php pe_reserva_opciones_hotel(); ?>
-					</select>
-					<svg class="pe-barra__flecha" viewBox="0 0 20 20" aria-hidden="true"><path d="M1 6l9 9 9-9" fill="none" stroke="currentColor" stroke-width="2.07" stroke-linecap="round" stroke-linejoin="round"/></svg>
+					<?php if ( '' !== $hotel ) : ?>
+						<input type="hidden" name="pe_reserva_hotel" value="<?php echo esc_attr( $hotel ); ?>" data-pe-hotel>
+						<p class="pe-barra__hotel"><?php echo esc_html( '' !== (string) $nombre ? $nombre : $hotel ); ?></p>
+					<?php else : ?>
+						<label for="pe_w_hotel" class="pe-sr"><?php echo esc_html( pe_t( 'Hotel' ) ); ?></label>
+						<select id="pe_w_hotel" name="pe_reserva_hotel" required data-pe-hotel>
+							<?php pe_reserva_opciones_hotel(); ?>
+						</select>
+						<svg class="pe-barra__flecha" viewBox="0 0 20 20" aria-hidden="true"><path d="M1 6l9 9 9-9" fill="none" stroke="currentColor" stroke-width="2.07" stroke-linecap="round" stroke-linejoin="round"/></svg>
+					<?php endif; ?>
 				</div>
 
 				<div class="pe-barra__campo pe-barra__campo--fechas">
@@ -306,7 +314,7 @@ function pe_ventana_reserva() {
 			};
 			form.peLlenar = function (hotelElegido, promocion) {
 				var hotel = form.querySelector('[data-pe-hotel]');
-				if (hotelElegido) {
+				if (hotelElegido && hotel.options) {
 					for (var i = 0; i < hotel.options.length; i++) {
 						if (hotel.options[i].value === hotelElegido) { hotel.selectedIndex = i; }
 					}
