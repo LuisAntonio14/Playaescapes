@@ -2,13 +2,15 @@
 /**
  * Módulo Página del hotel: contenido de la ficha pública de cada hotel.
  *
- * Diseño de Figma de Marketing (PENDIENTE DE APROBACIÓN FINAL; si cambia, se ajusta aquí y en
- * single-pe_hotel.php del tema). Cuadro "Página del hotel" en cada hotel con:
- * - Título de la página (*cursiva*) y descripción (**negritas**).
+ * Diseño final de Figma de Marketing (ficha de hotel). Si cambia, se ajusta aquí y en
+ * single-pe_hotel.php del tema. Cuadro "Página del hotel" en cada hotel con:
+ * - Portada: imagen, título (*cursiva*) y descripción (**negritas**).
+ * - Amenidades: título y texto de la sección (la lista sale de "Qué incluye").
  * - Dos bloques destacados: imagen, título y texto.
+ * - Ubicación: dirección (también arma el mapa) y lugares cercanos con su distancia.
  * - Galería de fotos.
- * Las amenidades salen del campo "Qué incluye" (Datos del hotel), un punto por línea.
- * Los textos son distintos por idioma (no se copian entre traducciones); las imágenes sí se copian.
+ * Etiquetas de la portada: Ubicación y Tipo (Datos del hotel). Teléfonos y correo: Ajustes.
+ * Los textos son distintos por idioma (no se copian entre traducciones); imágenes y dirección sí.
  */
 
 if ( ! defined( 'ABSPATH' ) ) {
@@ -37,15 +39,57 @@ function pe_hotel_pagina( $post_id ) {
 		);
 	}
 	$galeria = array_filter( array_map( 'absint', explode( ',', (string) get_post_meta( $post_id, '_pe_hotel_img_galeria', true ) ) ) );
+	$lineas  = function ( $texto ) {
+		return array_values( array_filter( array_map( 'trim', preg_split( '/\r\n|\r|\n/', (string) $texto ) ) ) );
+	};
+
+	// Lugares cercanos: "Lugar | distancia", uno por línea.
+	$cercanos = array();
+	foreach ( $lineas( $txt( 'cercanos' ) ) as $linea ) {
+		$partes     = array_map( 'trim', explode( '|', $linea, 2 ) );
+		$cercanos[] = array(
+			'lugar'     => $partes[0],
+			'distancia' => isset( $partes[1] ) ? $partes[1] : '',
+		);
+	}
+
+	// Mapa de Google a partir del nombre y la dirección (no necesita clave de API).
+	$direccion = trim( (string) get_post_meta( $post_id, '_pe_hotel_direccion', true ) );
+	$mapa      = '';
+	if ( '' !== $direccion ) {
+		$idioma = function_exists( 'pll_get_post_language' ) ? pll_get_post_language( $post_id ) : '';
+		$mapa   = 'https://www.google.com/maps?q=' . rawurlencode( pe_hotel_nombre_es( $post_id ) . ', ' . $direccion ) . '&output=embed' . ( $idioma ? '&hl=' . $idioma : '' );
+	}
+
+	$portada = absint( get_post_meta( $post_id, '_pe_hotel_img_portada', true ) );
 
 	return array(
-		'titulo'      => $txt( 'titulo' ),
-		'descripcion' => $txt( 'descripcion' ),
-		'amenidades'  => array_values( array_filter( array_map( 'trim', preg_split( '/\r\n|\r|\n/', (string) get_post_meta( $post_id, '_pe_hotel_incluye', true ) ) ) ) ),
-		'bloques'     => $bloques,
-		'galeria'     => array_values( $galeria ),
+		'portada'           => $portada ? $portada : (int) get_post_thumbnail_id( $post_id ),
+		'titulo'            => $txt( 'titulo' ),
+		'descripcion'       => $txt( 'descripcion' ),
+		'ubicacion'         => trim( (string) get_post_meta( $post_id, '_pe_hotel_ubicacion', true ) ),
+		'tipos'             => array_values( array_filter( array_map( 'trim', explode( ',', (string) get_post_meta( $post_id, '_pe_hotel_tipo', true ) ) ) ) ),
+		'amenidades_titulo' => $txt( 'amenidades_titulo' ),
+		'amenidades_texto'  => $txt( 'amenidades_texto' ),
+		'amenidades'        => $lineas( get_post_meta( $post_id, '_pe_hotel_incluye', true ) ),
+		'bloques'           => $bloques,
+		'direccion'         => $direccion,
+		'cercanos'          => $cercanos,
+		'mapa'              => $mapa,
+		'galeria'           => array_values( $galeria ),
 	);
 }
+
+// Textos fijos de la página del hotel (se traducen en Textos del sitio).
+function pe_hotel_pagina_textos() {
+	if ( ! function_exists( 'pll_register_string' ) ) {
+		return;
+	}
+	foreach ( array( 'Amenidades', 'Galería de fotos', 'Ubicación', 'Mapa de ubicación' ) as $texto ) {
+		pll_register_string( 'Página del hotel', $texto, 'PlayaEscapes' );
+	}
+}
+add_action( 'init', 'pe_hotel_pagina_textos' );
 
 // ===== Cuadro en el administrador =====
 function pe_hotel_pagina_metabox() {
@@ -69,42 +113,66 @@ function pe_hotel_pagina_miniatura( $id ) {
 
 function pe_hotel_pagina_mostrar( $post ) {
 	wp_nonce_field( 'pe_guardar_pagina_hotel', 'pe_pagina_hotel_nonce' );
-	$d = pe_hotel_pagina( $post->ID );
+	$d            = pe_hotel_pagina( $post->ID );
+	$txt_cercanos = (string) get_post_meta( $post->ID, '_pe_hotel_txt_cercanos', true );
 	?>
 	<div class="pe-ayuda-panel">
 		<p><strong>Contenido de la página de este hotel</strong> (al dar clic en «Conocer más» en el Inicio).</p>
-		<ul>
-			<li><strong>Arriba:</strong> barra de reserva con este hotel ya elegido; se queda fija al bajar.</li>
-			<li><strong>Presentación:</strong> el título y la descripción de este cuadro. A la derecha, las <strong>amenidades</strong>, que salen del campo «Qué incluye» del cuadro Datos del hotel (un punto por línea).</li>
-			<li><strong>Dos bloques</strong> con foto, título y texto, y al final la <strong>galería</strong> de fotos.</li>
-		</ul>
-		<p class="description">Cada amenidad lleva su ícono automáticamente según sus palabras: todo incluido, adultos, playa, alberca o piscina, spa, restaurante, bar, tenis, acuático, wifi, servicio a cuartos o 24, gimnasio. Si no reconoce ninguna, lleva una palomita. Las fotos se comparten entre idiomas; los textos se escriben en cada versión.</p>
+		<ol>
+			<li><strong>Portada:</strong> foto grande con las etiquetas de <em>Ubicación</em> y <em>Tipo</em> (cuadro Datos del hotel), el título, la descripción y la barra de reserva con este hotel ya elegido.</li>
+			<li><strong>Amenidades:</strong> título y texto de este cuadro; la lista sale de «Qué incluye» (Datos del hotel), un punto por línea.</li>
+			<li><strong>Dos bloques</strong> con foto, título y texto.</li>
+			<li><strong>Ubicación:</strong> la dirección, los teléfonos y el correo (de Ajustes, iguales en todos los hoteles), los lugares cercanos y el mapa.</li>
+			<li><strong>Galería</strong> de fotos a todo lo ancho.</li>
+		</ol>
+		<p class="description">Cada amenidad lleva su ícono automáticamente según sus palabras: todo incluido, adultos, playa, alberca o piscina, spa, restaurante, bar, tenis, acuático, wifi, servicio a cuartos o 24, gimnasio. Si no reconoce ninguna, lleva una palomita. Las fotos y la dirección se comparten entre idiomas; los textos se escriben en cada versión.</p>
 	</div>
 
 	<div class="pe-campos-panel">
 		<div class="pe-campos-grupo">
-			<h4>1. Presentación</h4>
+			<h4>1. Portada</h4>
+			<div class="pe-hp-imagen">
+				<strong>Imagen de portada</strong>
+				<div class="pe-hp-imagen__vista" id="pe-hp-vista-portada"><?php echo pe_hotel_pagina_miniatura( absint( get_post_meta( $post->ID, '_pe_hotel_img_portada', true ) ) ); // Ya escapado por WordPress. ?></div>
+				<input type="hidden" name="pe_hotel_img[portada]" id="pe-hp-imagen-portada" value="<?php echo esc_attr( get_post_meta( $post->ID, '_pe_hotel_img_portada', true ) ); ?>">
+				<button type="button" class="button" data-pe-hp-elegir="portada" data-pe-hp-titulo="Imagen de portada">Elegir imagen</button>
+				<button type="button" class="button-link" data-pe-hp-quitar="portada">Quitar</button>
+				<span class="description">Horizontal, de al menos 1920 × 1000 px. Si queda vacía, se usa la Imagen destacada.</span>
+			</div>
 			<p>
 				<label for="pe_hotel_txt_titulo"><strong>Título de la página</strong></label>
-				<input type="text" class="large-text" id="pe_hotel_txt_titulo" name="pe_hotel_txt[titulo]" value="<?php echo esc_attr( $d['titulo'] ); ?>" placeholder="Ejemplo: Una experiencia todo incluido *frente al Caribe*">
+				<input type="text" class="large-text" id="pe_hotel_txt_titulo" name="pe_hotel_txt[titulo]" value="<?php echo esc_attr( $d['titulo'] ); ?>" placeholder="Ejemplo: Sandos *Cancun*">
 				<span class="description">Lo que va entre *asteriscos* sale en cursiva. Si queda vacío, se usa el nombre del hotel.</span>
 			</p>
 			<p>
 				<label for="pe_hotel_txt_descripcion"><strong>Descripción</strong></label>
-				<textarea id="pe_hotel_txt_descripcion" name="pe_hotel_txt[descripcion]" rows="5" placeholder="Lo que va entre **dobles asteriscos** sale en negritas."><?php echo esc_textarea( $d['descripcion'] ); ?></textarea>
-				<span class="description">Lo que va entre **dobles asteriscos** sale en negritas. Si queda vacía, se usa el Extracto.</span>
+				<textarea id="pe_hotel_txt_descripcion" name="pe_hotel_txt[descripcion]" rows="3" placeholder="Lo que va entre **dobles asteriscos** sale en negritas."><?php echo esc_textarea( $d['descripcion'] ); ?></textarea>
+				<span class="description">Una o dos líneas. Lo que va entre **dobles asteriscos** sale en negritas. Si queda vacía, se usa el Extracto.</span>
+			</p>
+		</div>
+
+		<div class="pe-campos-grupo">
+			<h4>2. Amenidades</h4>
+			<p>
+				<label for="pe_hotel_txt_amenidades_titulo"><strong>Título de la sección</strong></label>
+				<input type="text" class="large-text" id="pe_hotel_txt_amenidades_titulo" name="pe_hotel_txt[amenidades_titulo]" value="<?php echo esc_attr( $d['amenidades_titulo'] ); ?>" placeholder="Ejemplo: Todo incluido frente al *Caribe*">
+			</p>
+			<p>
+				<label for="pe_hotel_txt_amenidades_texto"><strong>Texto</strong></label>
+				<textarea id="pe_hotel_txt_amenidades_texto" name="pe_hotel_txt[amenidades_texto]" rows="2" placeholder="Ejemplo: Amenidades diseñadas para complementar tu estancia."><?php echo esc_textarea( $d['amenidades_texto'] ); ?></textarea>
+				<span class="description">La lista de amenidades se escribe en «Qué incluye» (cuadro Datos del hotel), un punto por línea.</span>
 			</p>
 		</div>
 
 		<?php foreach ( $d['bloques'] as $i => $bloque ) : ?>
 			<?php $n = $i + 1; ?>
 			<div class="pe-campos-grupo">
-				<h4><?php echo esc_html( ( $n + 1 ) . '. Bloque ' . $n ); ?></h4>
+				<h4><?php echo esc_html( ( $n + 2 ) . '. Bloque ' . $n ); ?></h4>
 				<div class="pe-hp-imagen">
 					<strong>Imagen</strong>
 					<div class="pe-hp-imagen__vista" id="pe-hp-vista-<?php echo esc_attr( $n ); ?>"><?php echo pe_hotel_pagina_miniatura( $bloque['imagen'] ); // Ya escapado por WordPress. ?></div>
 					<input type="hidden" name="pe_hotel_img[bloque<?php echo esc_attr( $n ); ?>]" id="pe-hp-imagen-<?php echo esc_attr( $n ); ?>" value="<?php echo esc_attr( $bloque['imagen'] ? $bloque['imagen'] : '' ); ?>">
-					<button type="button" class="button" data-pe-hp-elegir="<?php echo esc_attr( $n ); ?>">Elegir imagen</button>
+					<button type="button" class="button" data-pe-hp-elegir="<?php echo esc_attr( $n ); ?>" data-pe-hp-titulo="<?php echo esc_attr( 'Imagen del bloque ' . $n ); ?>">Elegir imagen</button>
 					<button type="button" class="button-link" data-pe-hp-quitar="<?php echo esc_attr( $n ); ?>">Quitar</button>
 					<span class="description">Vertical u horizontal, de al menos 1200 × 1000 px.</span>
 				</div>
@@ -120,7 +188,21 @@ function pe_hotel_pagina_mostrar( $post ) {
 		<?php endforeach; ?>
 
 		<div class="pe-campos-grupo">
-			<h4>4. Galería</h4>
+			<h4>5. Ubicación</h4>
+			<p>
+				<label for="pe_hotel_direccion"><strong>Dirección del hotel</strong></label>
+				<textarea id="pe_hotel_direccion" name="pe_hotel_direccion" rows="2" placeholder="Ejemplo: Km 14, Rtno. del Rey Manzana 53 Lote 37-1, Zona Hotelera, 77500 Cancún, Q.R."><?php echo esc_textarea( $d['direccion'] ); ?></textarea>
+				<span class="description">Búscala en Google Maps (busca el hotel y copia la dirección que aparece en el panel izquierdo) y pégala aquí. Con ella se arma el mapa automáticamente; revisa en la página que marque el hotel. Si queda vacía, la sección de ubicación no se muestra. Los teléfonos y el correo salen de Ajustes.</span>
+			</p>
+			<p>
+				<label for="pe_hotel_txt_cercanos"><strong>Lugares cercanos</strong></label>
+				<textarea id="pe_hotel_txt_cercanos" name="pe_hotel_txt[cercanos]" rows="5" placeholder="Uno por línea, con el formato Lugar | distancia. Ejemplo:&#10;Playa Delfines | 3.5 km&#10;Aeropuerto Internacional de Cancún | 12.3 km"><?php echo esc_textarea( $txt_cercanos ); ?></textarea>
+				<span class="description">Uno por línea: <code>Lugar | distancia</code>.</span>
+			</p>
+		</div>
+
+		<div class="pe-campos-grupo">
+			<h4>6. Galería</h4>
 			<div class="pe-hp-galeria" id="pe-hp-galeria-vista">
 				<?php foreach ( $d['galeria'] as $foto ) : ?>
 					<?php echo pe_hotel_pagina_miniatura( $foto ); // Ya escapado por WordPress. ?>
@@ -145,13 +227,11 @@ function pe_hotel_pagina_mostrar( $post ) {
 
 	<script>
 	(function ($) {
-		// La biblioteca de Medios carga después que este código; se usa hasta que se da clic.
-
-		// Imagen de cada bloque.
+		// Imagen de portada y de cada bloque.
 		$(document).on('click', '[data-pe-hp-elegir]', function (e) {
 			e.preventDefault();
 			var n = $(this).data('pe-hp-elegir');
-			var marco = wp.media({ title: 'Imagen del bloque ' + n, button: { text: 'Usar esta imagen' }, multiple: false, library: { type: 'image' } });
+			var marco = wp.media({ title: $(this).data('pe-hp-titulo'), button: { text: 'Usar esta imagen' }, multiple: false, library: { type: 'image' } });
 			marco.on('select', function () {
 				var img = marco.state().get('selection').first().toJSON();
 				var url = (img.sizes && img.sizes.thumbnail) ? img.sizes.thumbnail.url : img.url;
@@ -212,15 +292,16 @@ function pe_hotel_pagina_guardar( $post_id ) {
 	}
 
 	$textos = isset( $_POST['pe_hotel_txt'] ) && is_array( $_POST['pe_hotel_txt'] ) ? wp_unslash( $_POST['pe_hotel_txt'] ) : array();
-	foreach ( array( 'titulo', 'bloque1_titulo', 'bloque2_titulo' ) as $clave ) {
+	foreach ( array( 'titulo', 'amenidades_titulo', 'bloque1_titulo', 'bloque2_titulo' ) as $clave ) {
 		update_post_meta( $post_id, '_pe_hotel_txt_' . $clave, isset( $textos[ $clave ] ) ? sanitize_text_field( $textos[ $clave ] ) : '' );
 	}
-	foreach ( array( 'descripcion', 'bloque1_texto', 'bloque2_texto' ) as $clave ) {
+	foreach ( array( 'descripcion', 'amenidades_texto', 'bloque1_texto', 'bloque2_texto', 'cercanos' ) as $clave ) {
 		update_post_meta( $post_id, '_pe_hotel_txt_' . $clave, isset( $textos[ $clave ] ) ? sanitize_textarea_field( $textos[ $clave ] ) : '' );
 	}
+	update_post_meta( $post_id, '_pe_hotel_direccion', isset( $_POST['pe_hotel_direccion'] ) ? sanitize_textarea_field( wp_unslash( $_POST['pe_hotel_direccion'] ) ) : '' );
 
 	$imagenes = isset( $_POST['pe_hotel_img'] ) && is_array( $_POST['pe_hotel_img'] ) ? wp_unslash( $_POST['pe_hotel_img'] ) : array();
-	foreach ( array( 'bloque1', 'bloque2' ) as $clave ) {
+	foreach ( array( 'portada', 'bloque1', 'bloque2' ) as $clave ) {
 		$id = isset( $imagenes[ $clave ] ) ? absint( $imagenes[ $clave ] ) : 0;
 		update_post_meta( $post_id, '_pe_hotel_img_' . $clave, $id ? $id : '' );
 	}
@@ -228,14 +309,3 @@ function pe_hotel_pagina_guardar( $post_id ) {
 	update_post_meta( $post_id, '_pe_hotel_img_galeria', implode( ',', $galeria ) );
 }
 add_action( 'save_post_pe_hotel', 'pe_hotel_pagina_guardar' );
-
-
-// Textos de la página del hotel que se traducen en Textos del sitio.
-function pe_hotel_pagina_textos() {
-	if ( function_exists( 'pll_register_string' ) ) {
-		foreach ( array( 'Amenidades', 'Galería de fotos' ) as $texto ) {
-			pll_register_string( 'Página del hotel', $texto, 'PlayaEscapes' );
-		}
-	}
-}
-add_action( 'init', 'pe_hotel_pagina_textos' );
